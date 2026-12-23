@@ -1,0 +1,2 @@
+arduino_sketch(TrafficCounter TrafficCounter/TrafficCounter.ino LIBRARIES TinyTrafficCounter)
+arduino_sketch(TrafficSetup TrafficSetup/TrafficSetup.ino LIBRARIES TinyTrafficCounter)
