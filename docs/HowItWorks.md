@@ -1,8 +1,8 @@
 # How it works
 
 1. Each frame is reduced to a grid of 80x60 brightness values.
-2. Cells that differ from the [learned background](#the-background) are marked as moving. The threshold adapts to the
-   noise of each cell. In [night mode](DayAndNight.md) only bright lights are marked.
+2. Cells that differ from the [learned background](#the-background) are marked as moving. The threshold
+   adapts to the noise of each cell. In [night mode](DayAndNight.md) only bright lights are marked.
 3. Connected cells are grouped into blobs, and the parts of one vehicle are joined.
 4. The blobs are tracked from frame to frame. If several tracks end up in one blob, these vehicles hide
    each other: they are extrapolated with their last speed until they are separate again.
@@ -10,10 +10,12 @@
 
 | File | Content |
 |---|---|
-| [TinyTrafficCounter.h](../src/TinyTrafficCounter.h) | The main class: frames, pixel formats, counts |
+| [TinyTrafficCounter.h](../src/TinyTrafficCounter.h) | The counter itself: step 1, counts and events |
+| [TrafficImage.h](../src/TinyTrafficCounter/TrafficImage.h) | Description of a picture in memory |
 | [MotionDetector.h](../src/TinyTrafficCounter/MotionDetector.h) | Steps 2 and 3, night detection |
 | [VehicleTracker.h](../src/TinyTrafficCounter/VehicleTracker.h) | Steps 4 and 5 |
-| [TrafficTypes.h](../src/TinyTrafficCounter/TrafficTypes.h) | Settings and events |
+| [TrafficTypes.h](../src/TinyTrafficCounter/TrafficTypes.h) | Settings, events and errors |
+| [TrafficBuffer.h](../src/TinyTrafficCounter/TrafficBuffer.h) | Memory, see [PSRAM](#psram) |
 
 ## The background
 
@@ -49,18 +51,19 @@ than at 25 frames/s. With a slow camera, lower the two shift values; each step d
 ## Memory
 
 The analysis needs 9 bytes per grid cell (43.2 KB with the default grid), allocated in `begin()`, about
-2.5 KB for the object, and the frame buffer of the camera (38.4 KB for 160x120 RGB565). A smaller grid
-saves memory, e.g. 64x48 needs 27.6 KB. Nothing is allocated after `begin()`.
+2.5 KB for the object. The picture needs additional memory, e.g. 38.4 KB for a camera with 160x120 RGB565.
+A smaller grid saves memory, e.g. 64x48 needs 27.6 KB. Nothing is allocated after `begin()`.
 
 ### PSRAM
 
 Both the analysis and the frame buffer can be placed in PSRAM. Enable the PSRAM of your board in the
-Arduino Tools menu, if there is a setting for it, and change this before `begin()`:
+Arduino Tools menu, if there is a setting for it, and change this before calling `begin()` of the counter
+and of the camera:
 
 ```C++
 counter.config().allocate = ps_malloc;   // ESP32
 counter.config().allocate = pmalloc;     // Pico: RP2350 boards with PSRAM
-camera.fb_location = CAMERA_FB_IN_PSRAM; // the frame buffer
+config.fb_location = CAMERA_FB_IN_PSRAM; // TinyCamera: the frame buffer
 ```
 
 - `begin()` returns false if there is no PSRAM or if it is full.

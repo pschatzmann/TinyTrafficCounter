@@ -10,9 +10,23 @@
   (`maxStepX`).
 - The first 30 frames are used to learn the empty road. Nothing is counted during this time.
 - If the picture is mirrored, the directions are swapped. Correct this with
-  `counter.camera().sensor()->set_hmirror(...)` if your sensor supports it.
+  `camera.sensor()->set_hmirror(...)` if your sensor supports it.
 
 The [TrafficSetup](../examples/TrafficSetup) example shows what the counter sees.
+
+## Roads at an angle
+
+Vehicles are followed in all directions, but they are counted when they cross a vertical line. They must
+therefore also move sideways, by at least 15 % of the picture width (`minTravel`), and reach the line
+before they leave the picture. In simulated tests, vehicles were counted correctly by day up to 75 degrees
+and in night mode up to 60 degrees to the horizontal. Vehicles that move straight up or down are not
+counted.
+
+- Move `linePosition` to a place that all vehicles pass.
+- Vehicles in neighbouring lanes are joined more easily than on a horizontal road.
+- At night, the tail light may be too far above or below the headlight, so that the vehicle is counted
+  twice. Increase `maxStepY` in this case.
+- If the road is steep in the picture, it is best to turn the camera.
 
 ## Multiple vehicles
 

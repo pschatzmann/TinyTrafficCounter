@@ -1,2 +1,5 @@
-arduino_sketch(TrafficCounter TrafficCounter/TrafficCounter.ino LIBRARIES TinyTrafficCounter)
-arduino_sketch(TrafficSetup TrafficSetup/TrafficSetup.ino LIBRARIES TinyTrafficCounter)
+arduino_sketch(CustomImage CustomImage/CustomImage.ino LIBRARIES TinyTrafficCounter)
+if(TINYTRAFFIC_USE_TINYCAMERA)
+    arduino_sketch(TrafficCounter TrafficCounter/TrafficCounter.ino LIBRARIES TinyTrafficCounter TinyCamera)
+    arduino_sketch(TrafficSetup TrafficSetup/TrafficSetup.ino LIBRARIES TinyTrafficCounter TinyCamera)
+endif()

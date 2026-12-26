@@ -4,12 +4,14 @@
 //   #  moving     .:-=+*  brightness of the picture     |  counting line
 
 #include <Arduino.h>
+#include <TinyCamera.h>
 #include <TinyCameraPins.h>
 #include <TinyTrafficCounter.h>
 
 using namespace tiny_camera;
 using namespace tiny_traffic;
 
+TinyCamera camera;
 TinyTrafficCounter counter;
 uint32_t frames = 0;
 uint32_t lastPrint = 0;
@@ -33,24 +35,40 @@ void printPicture() {
   }
 }
 
+/// Captures and analyses one frame.
+bool update() {
+  TinyCameraFrame frame = camera.captureFrame();
+  if (!frame) return false;
+  // The size is optional: it is used to reject incomplete frames.
+  TrafficImage image(frame.data(), frame.width(), frame.height(),
+                     TrafficPixelFormat::Rgb565, 0, frame.size());
+  return counter.process(image);
+}
+
 void setup() {
   Serial.begin(115200);
   TinyCameraLogger.begin(TinyCameraLogLevel::Warn);
 
-  camera_config_t camera = TinyTrafficCounter::defaultCameraConfig();
+  camera_config_t config = TinyCamera::defaultConfig();
+  config.pixel_format = PIXFORMAT_RGB565;  // must be uncompressed
+  config.frame_size = FRAMESIZE_QQVGA;     // 160x120 is enough
   // Replace this with the preset of your board (see TinyCameraPins.h) or set
-  // the camera.pin_... fields.
-  setPinsAiThinker(camera);
+  // the config.pin_... fields.
+  setPinsAiThinker(config);
 
-  if (!counter.begin(camera)) {
-    Serial.println("Camera or memory problem");
+  if (!camera.begin(config)) {
+    Serial.println("Camera problem");
+    while (true) delay(1000);
+  }
+  if (!counter.begin()) {
+    Serial.println(toString(counter.error()));
     while (true) delay(1000);
   }
   lastPrint = millis();
 }
 
 void loop() {
-  if (counter.update()) frames++;
+  if (update()) frames++;
 
   uint32_t elapsed = millis() - lastPrint;
   if (elapsed < 1000) return;

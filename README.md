@@ -6,32 +6,40 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-green.svg)](License.txt)
 
 A header-only C++ library that counts the vehicles driving through the picture of a camera,
-separately for **left to right** and **right to left**, by day and by night. The frames come from
-[TinyCamera](https://github.com/pschatzmann/TinyCamera), so the same code is meant for ESP32, RP2040,
-STM32 and the desktop.
+separately for **left to right** and **right to left**, by day and by night. The pictures can come from
+any source. Together with [TinyCamera](https://github.com/pschatzmann/TinyCamera), the same sketch is meant
+for ESP32, RP2040, STM32 and the desktop.
 
 It uses motion detection and tracking, not a neural network. It therefore needs no model and little
 memory, but it counts everything that is large enough and crosses the picture.
 
 ```C++
 #include <Arduino.h>
+#include <TinyCamera.h>
 #include <TinyCameraPins.h>
 #include <TinyTrafficCounter.h>
 
 using namespace tiny_camera;
 using namespace tiny_traffic;
 
+TinyCamera camera;
 TinyTrafficCounter counter;
 
 void setup() {
   Serial.begin(115200);
-  camera_config_t camera = TinyTrafficCounter::defaultCameraConfig();
-  setPinsAiThinker(camera);  // the preset for your board
-  if (!counter.begin(camera)) Serial.println("Camera or memory problem");
+  camera_config_t config = TinyCamera::defaultConfig();
+  config.pixel_format = PIXFORMAT_RGB565;  // must be uncompressed
+  config.frame_size = FRAMESIZE_QQVGA;     // 160x120 is enough
+  setPinsAiThinker(config);                // the preset for your board
+  if (!camera.begin(config)) Serial.println("Camera problem");
+  if (!counter.begin()) Serial.println(toString(counter.error()));
 }
 
 void loop() {
-  counter.update();  // captures and analyses one frame
+  TinyCameraFrame frame = camera.captureFrame();
+  if (!frame) return;
+  counter.process(TrafficImage(frame.data(), frame.width(), frame.height(),
+                               TrafficPixelFormat::Rgb565, 0, frame.size()));
   // counter.leftToRight(), counter.rightToLeft(), counter.total()
 }
 ```
@@ -39,7 +47,8 @@ void loop() {
 ## Documentation
 
 - [How it works](docs/HowItWorks.md): the algorithm and its memory needs
-- [Usage](docs/Usage.md): the API, events, using your own camera, and the example sketches
+- [Usage](docs/Usage.md): the API, events and the example sketches
+- [Image sources](docs/ImageSources.md): pictures from TinyCamera or any other source
 - [Camera setup](docs/CameraSetup.md): placing the camera, multiple vehicles and limitations
 - [Configuration](docs/Configuration.md): all settings
 - [Day and night](docs/DayAndNight.md): adapting to the light, and the night mode
@@ -56,11 +65,10 @@ git clone https://github.com/pschatzmann/TinyTrafficCounter.git
 
 I recommend to use git because you can easily update to the latest version just by executing the ```git pull``` command in the project folder.
 
-### Dependency
+### Optional dependency
 
-This library needs [TinyCamera](https://github.com/pschatzmann/TinyCamera): install it the same way.
+The library itself has no dependencies. The examples that use a camera need [TinyCamera](https://github.com/pschatzmann/TinyCamera): install it the same way.
 
 ## Status
 
-The library is tested on the desktop with simulated traffic. The sketches compile for ESP32,
-ESP32-S3, ESP32-P4, RP2040 and STM32H7, but have not been tested with a real camera on a road yet.
+The library is tested on the desktop with simulated traffic. The sketches compile for ESP32, ESP32-S3, ESP32-P4, RP2040 and STM32H7, but have not been tested with a real camera on a road yet.

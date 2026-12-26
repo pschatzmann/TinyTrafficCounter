@@ -19,6 +19,32 @@ inline const char *toString(TrafficDirection direction) {
                                                     : "right to left";
 }
 
+/// Why a function has returned false.
+enum class TrafficError : uint8_t {
+  None,
+  InvalidConfig,
+  OutOfMemory,
+  NotStarted,
+  InvalidImage,
+};
+
+/// Readable description of an error.
+inline const char *toString(TrafficError error) {
+  switch (error) {
+    case TrafficError::None:
+      return "no error";
+    case TrafficError::InvalidConfig:
+      return "invalid config";
+    case TrafficError::OutOfMemory:
+      return "out of memory";
+    case TrafficError::NotStarted:
+      return "begin() was not successful";
+    case TrafficError::InvalidImage:
+      return "unsupported or incomplete image";
+  }
+  return "";
+}
+
 /// Byte order of the RGB565 pixels.
 enum class Rgb565Order : uint8_t {
   /// Detected from the picture while the background is being learned.

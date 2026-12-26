@@ -10,11 +10,16 @@ cmake --build build
 ctest --test-dir build -j 4 --output-on-failure
 ```
 
-TinyCamera is taken from the folder next to this one if it is there, otherwise it is downloaded.
+| Program | Content |
+|---|---|
+| `test_traffic` | A simulated road by day, with street lamps and without light, including noise, overlapping vehicles and changes of the exposure |
+| `test_image` | Pixel formats, invalid pictures and errors |
+| `test_camera` | The test pattern of TinyCamera |
 
-The tests simulate a road by day, with street lamps and without light, including noise, overlapping
-vehicles and changes of the exposure. A single test can be started with e.g.
-`build/test/desktop/test_traffic RandomTraffic`.
+A single test can be started with e.g. `build/test/desktop/test_traffic RandomTraffic`.
+
+TinyCamera is taken from the folder next to this one if it is there, otherwise it is downloaded. Use
+`-DTINYTRAFFIC_USE_TINYCAMERA=OFF` to do without it.
 
 ## Options
 
@@ -22,8 +27,9 @@ vehicles and changes of the exposure. A single test can be started with e.g.
 |---|---|---|
 | `TINYTRAFFIC_BUILD_TESTS` | `ON` | Build the tests |
 | `TINYTRAFFIC_BUILD_EXAMPLES` | `OFF` | Build the sketches with the [Arduino Emulator](https://github.com/pschatzmann/Arduino-Emulator); they use the webcam if there is one, otherwise a test pattern |
+| `TINYTRAFFIC_USE_TINYCAMERA` | `ON` | Build the test and the sketches that need TinyCamera |
 | `TINYTRAFFIC_SANITIZE` | `OFF` | Use AddressSanitizer and UBSan in the tests |
 
 ## Using the library in a CMake project
 
-Call `add_subdirectory()` and link the target `TinyTrafficCounter`.
+Call `add_subdirectory()` and link the target `TinyTrafficCounter`. It has no dependencies.

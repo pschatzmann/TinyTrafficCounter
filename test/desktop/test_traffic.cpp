@@ -1,5 +1,4 @@
-// Tests TinyTrafficCounter with a simulated road and with TinyCamera's
-// deterministic test pattern; no webcam is needed.
+// Tests TinyTrafficCounter with a simulated road.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,22 +8,10 @@
 #include <random>
 #include <vector>
 
+#include "TestUtils.h"
 #include "TinyTrafficCounter.h"
 
 using namespace tiny_traffic;
-
-static int failures = 0;
-
-#define CHECK_EQ(actual, expected)                                          \
-  do {                                                                      \
-    long a = (long)(actual), e = (long)(expected);                          \
-    if (a != e) {                                                           \
-      fprintf(stderr, "%s:%d: %s: %s is %ld, expected %ld\n", __FILE__,     \
-              __LINE__, __func__, #actual, a, e);                           \
-      failures++;                                                           \
-    }                                                                       \
-  } while (0)
-#define CHECK(condition) CHECK_EQ(!!(condition), 1)
 
 struct Vehicle {
   float x;  // left edge in pixels
@@ -75,8 +62,8 @@ class Road {
   void run(int frames) {
     for (int i = 0; i < frames; i++) {
       draw();
-      CHECK(counter.process(pixels.data(), pixels.size(), kWidth, kHeight,
-                            PIXFORMAT_GRAYSCALE));
+      CHECK(counter.process(TrafficImage(pixels.data(), kWidth, kHeight,
+                                         TrafficPixelFormat::Grayscale)));
       for (Vehicle &v : vehicles) v.x += v.speed;
     }
   }
@@ -652,29 +639,6 @@ static void testAllocator() {
   CHECK(!TinyTrafficCounter(config).begin());
 }
 
-static void testInvalidInput() {
-  TinyTrafficCounter counter;
-  std::vector<uint8_t> data(160 * 120);
-  auto process = [&](size_t size, pixformat_t format) {
-    return counter.process(data.data(), size, 160, 120, format);
-  };
-  CHECK(!process(data.size(), PIXFORMAT_GRAYSCALE));  // begin() is missing
-  CHECK(!counter.update());
-  CHECK(counter.begin());
-  CHECK(process(data.size(), PIXFORMAT_GRAYSCALE));
-  CHECK(!process(data.size() - 1, PIXFORMAT_GRAYSCALE));
-  CHECK(!process(data.size(), PIXFORMAT_RGB565));
-  CHECK(!process(data.size(), PIXFORMAT_JPEG));
-  CHECK(!counter.process(nullptr, 0, 0, 0, PIXFORMAT_GRAYSCALE));
-
-  TrafficConfig config;
-  config.roiLeft = 100;
-  CHECK(!TinyTrafficCounter(config).begin());
-  camera_config_t camera = TinyTrafficCounter::defaultCameraConfig();
-  camera.pixel_format = PIXFORMAT_JPEG;
-  CHECK(!counter.begin(camera));
-}
-
 static void testPixelFormats() {
   // The same color must give nearly the same brightness in every format.
   const int red = 200, green = 120, blue = 40, expected = 120;
@@ -682,24 +646,23 @@ static void testPixelFormats() {
       (uint16_t)((red >> 3) << 11 | (green >> 2) << 5 | blue >> 3);
   const uint8_t high = (uint8_t)(rgb565 >> 8), low = (uint8_t)rgb565;
   struct Case {
-    pixformat_t format;
+    TrafficPixelFormat format;
     Rgb565Order order;
     std::vector<uint8_t> pattern;
-    size_t bytesPerPixel;
   };
   const Case cases[] = {
-      {PIXFORMAT_RGB888, Rgb565Order::Auto, {200, 120, 40}, 3},
-      {PIXFORMAT_RGB565, Rgb565Order::Auto, {low, high}, 2},
-      {PIXFORMAT_RGB565, Rgb565Order::LittleEndian, {low, high}, 2},
-      {PIXFORMAT_RGB565, Rgb565Order::BigEndian, {high, low}, 2},
-      {PIXFORMAT_YUV422, Rgb565Order::Auto, {120, 0, 120, 255}, 2},
-      {PIXFORMAT_GRAYSCALE, Rgb565Order::Auto, {120}, 1},
+      {TrafficPixelFormat::Rgb888, Rgb565Order::Auto, {200, 120, 40}},
+      {TrafficPixelFormat::Rgb565, Rgb565Order::Auto, {low, high}},
+      {TrafficPixelFormat::Rgb565, Rgb565Order::LittleEndian, {low, high}},
+      {TrafficPixelFormat::Rgb565, Rgb565Order::BigEndian, {high, low}},
+      {TrafficPixelFormat::Yuyv, Rgb565Order::Auto, {120, 0, 120, 255}},
+      {TrafficPixelFormat::Grayscale, Rgb565Order::Auto, {120}},
   };
   // Also a size that is not a multiple of the grid, and a smaller one.
   const size_t sizes[][2] = {{160, 120}, {333, 217}, {50, 31}, {1, 1}};
   for (const Case &c : cases) {
     for (auto &size : sizes) {
-      std::vector<uint8_t> data(size[0] * size[1] * c.bytesPerPixel);
+      std::vector<uint8_t> data(size[0] * size[1] * bytesPerPixel(c.format));
       for (size_t i = 0; i < data.size(); i++) {
         data[i] = c.pattern[i % c.pattern.size()];
       }
@@ -707,8 +670,8 @@ static void testPixelFormats() {
       config.rgb565Order = c.order;
       TinyTrafficCounter counter(config);
       CHECK(counter.begin());
-      CHECK(counter.process(data.data(), data.size(), size[0], size[1],
-                            c.format));
+      CHECK(counter.process(TrafficImage(data.data(), size[0], size[1], c.format,
+                                         0, data.size())));
       CHECK(abs(counter.motion().gray(0, 0) - expected) <= 4);
       CHECK(abs(counter.motion().gray(79, 59) - expected) <= 4);
     }
@@ -731,8 +694,9 @@ static void testByteOrderDetection() {
           rgb565[2 * p + (big ? 0 : 1)] = (uint8_t)(value >> 8);
           rgb565[2 * p + (big ? 1 : 0)] = (uint8_t)value;
         }
-        CHECK(counter.process(rgb565.data(), rgb565.size(), Road::kWidth,
-                              Road::kHeight, PIXFORMAT_RGB565));
+        CHECK(counter.process(TrafficImage(rgb565.data(), Road::kWidth,
+                                           Road::kHeight,
+                                           TrafficPixelFormat::Rgb565)));
       }
     };
     run(35);
@@ -744,33 +708,6 @@ static void testByteOrderDetection() {
     CHECK_EQ(counter.total(), 1);
   }
 }
-
-static void testCamera() {
-  // The test pattern of TinyCamera has a white square that moves to the right.
-  for (int mirrored = 0; mirrored <= 1; mirrored++) {
-    camera_config_t camera = TinyTrafficCounter::defaultCameraConfig();
-    camera.source = CAMERA_SOURCE_TEST_PATTERN;
-    camera.test_pattern_fps = 0;
-    TinyTrafficCounter counter;
-    CHECK(counter.begin(camera));
-    sensor_t *sensor = counter.camera().sensor();
-    sensor->set_hmirror(sensor, mirrored);
-    // It needs 35 frames for each pass.
-    for (int i = 0; i < 35 * 21; i++) CHECK(counter.update());
-    printf("test pattern%s: %u/%u in 20 passes\n", mirrored ? " mirrored" : "",
-           (unsigned)counter.leftToRight(), (unsigned)counter.rightToLeft());
-    uint32_t expected = mirrored ? counter.rightToLeft() : counter.leftToRight();
-    CHECK(expected >= 19 && expected <= 20);
-    CHECK_EQ(counter.total(), expected);
-    counter.end();
-    CHECK(!counter.update());
-  }
-}
-
-struct Test {
-  const char *name;
-  void (*run)();
-};
 
 static const Test tests[] = {
     {"EmptyRoad", testEmptyRoad},
@@ -806,28 +743,8 @@ static const Test tests[] = {
     {"StreetLampsSwitchedOn", testStreetLampsSwitchedOn},
     {"Callback", testCallback},
     {"Allocator", testAllocator},
-    {"InvalidInput", testInvalidInput},
     {"PixelFormats", testPixelFormats},
     {"ByteOrderDetection", testByteOrderDetection},
-    {"Camera", testCamera},
 };
 
-/// Runs all tests, or only those named on the command line.
-int main(int argc, char **argv) {
-  int count = 0;
-  for (const Test &test : tests) {
-    bool selected = argc < 2;
-    for (int i = 1; i < argc; i++) {
-      if (strcmp(argv[i], test.name) == 0) selected = true;
-    }
-    if (!selected) continue;
-    test.run();
-    count++;
-  }
-  if (count == 0) {
-    fprintf(stderr, "no such test\n");
-    return 1;
-  }
-  if (failures == 0) printf("%d test(s) passed\n", count);
-  return failures == 0 ? 0 : 1;
-}
+int main(int argc, char **argv) { return runTests(tests, argc, argv); }

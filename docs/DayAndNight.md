@@ -61,7 +61,7 @@ if it starts too early, decrease it.
 - Glare and reflections on wet roads can join or split lights.
 - A sensor with automatic exposure may brighten a dark scene so much that night is not detected.
 - Long exposure times lower the frame rate and blur the vehicles. Limit the exposure with
-  `counter.camera().sensor()` if your sensor supports it.
+  `camera.sensor()` if your sensor supports it.
 
 Light on the road helps more than any setting: street lamps, or an infrared lamp and a camera without
 infrared filter.

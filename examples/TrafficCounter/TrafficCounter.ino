@@ -7,12 +7,14 @@
 // vehicle is counted: it learns how the empty road looks.
 
 #include <Arduino.h>
+#include <TinyCamera.h>
 #include <TinyCameraPins.h>
 #include <TinyTrafficCounter.h>
 
 using namespace tiny_camera;
 using namespace tiny_traffic;
 
+TinyCamera camera;
 TinyTrafficCounter counter;
 
 void onVehicle(const TrafficEvent &event, void *) {
@@ -21,6 +23,16 @@ void onVehicle(const TrafficEvent &event, void *) {
   Serial.print(counter.leftToRight());
   Serial.print(", right to left: ");
   Serial.println(counter.rightToLeft());
+}
+
+/// Captures and analyses one frame.
+bool update() {
+  TinyCameraFrame frame = camera.captureFrame();
+  if (!frame) return false;
+  // The size is optional: it is used to reject incomplete frames.
+  TrafficImage image(frame.data(), frame.width(), frame.height(),
+                     TrafficPixelFormat::Rgb565, 0, frame.size());
+  return counter.process(image);
 }
 
 void setup() {
@@ -32,19 +44,25 @@ void setup() {
   // counter.config().minVehicleWidth = 15;  // ignore pedestrians
   // counter.config().allocate = ps_malloc;  // PSRAM, on the Pico: pmalloc
 
-  camera_config_t camera = TinyTrafficCounter::defaultCameraConfig();
+  camera_config_t config = TinyCamera::defaultConfig();
+  config.pixel_format = PIXFORMAT_RGB565;  // must be uncompressed
+  config.frame_size = FRAMESIZE_QQVGA;     // 160x120 is enough
   // Replace this with the preset of your board (see TinyCameraPins.h) or set
-  // the camera.pin_... fields.
-  setPinsAiThinker(camera);
+  // the config.pin_... fields.
+  setPinsAiThinker(config);
 
   counter.setCallback(onVehicle);
-  if (!counter.begin(camera)) {
-    Serial.println("Camera or memory problem");
+  if (!camera.begin(config)) {
+    Serial.println("Camera problem");
+    while (true) delay(1000);
+  }
+  if (!counter.begin()) {
+    Serial.println(toString(counter.error()));
     while (true) delay(1000);
   }
   Serial.println("Counting...");
 }
 
 void loop() {
-  if (!counter.update()) delay(100);
+  if (!update()) delay(100);
 }

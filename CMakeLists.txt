@@ -21,12 +21,20 @@ endif()
 option(TINYTRAFFIC_BUILD_TESTS "Build the desktop tests" ${TINYTRAFFIC_IS_TOP_LEVEL})
 option(TINYTRAFFIC_BUILD_EXAMPLES "Build the example sketches (fetches the Arduino Emulator)" OFF)
 option(TINYTRAFFIC_SANITIZE "Build the tests with AddressSanitizer and UBSan" OFF)
+option(TINYTRAFFIC_USE_TINYCAMERA "Build the tests and examples that need TinyCamera" ${TINYTRAFFIC_IS_TOP_LEVEL})
 
 include(FetchContent)
 
-# TinyCamera: a checkout next to this library (the usual Arduino layout) is
-# preferred, otherwise it is fetched from GitHub.
-if(NOT TARGET TinyCamera)
+# Header-only and without dependencies.
+add_library(TinyTrafficCounter INTERFACE)
+add_library(TinyTrafficCounter::TinyTrafficCounter ALIAS TinyTrafficCounter)
+target_include_directories(TinyTrafficCounter INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_features(TinyTrafficCounter INTERFACE cxx_std_11)
+
+# TinyCamera is only used by a test and by examples. A checkout next to this
+# library (the usual Arduino layout) is preferred, otherwise it is fetched from
+# GitHub.
+if(TINYTRAFFIC_USE_TINYCAMERA AND NOT TARGET TinyCamera)
     # JPEG is not used, which saves another download.
     set(TINYCAMERA_USE_TINYJPEG OFF CACHE BOOL "Use TinyJPEG in TinyCamera")
     if(NOT FETCHCONTENT_SOURCE_DIR_TINYCAMERA AND
@@ -41,12 +49,6 @@ if(NOT TARGET TinyCamera)
     )
     FetchContent_MakeAvailable(TinyCamera)
 endif()
-
-add_library(TinyTrafficCounter INTERFACE)
-add_library(TinyTrafficCounter::TinyTrafficCounter ALIAS TinyTrafficCounter)
-target_include_directories(TinyTrafficCounter INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_features(TinyTrafficCounter INTERFACE cxx_std_17)
-target_link_libraries(TinyTrafficCounter INTERFACE TinyCamera)
 
 if(TINYTRAFFIC_BUILD_TESTS)
     enable_testing()
