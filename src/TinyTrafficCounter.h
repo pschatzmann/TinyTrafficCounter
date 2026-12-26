@@ -279,3 +279,7 @@ class TinyTrafficCounter {
 };
 
 }  // namespace tiny_traffic
+
+#ifdef ARDUINO
+using namespace tiny_traffic;  // for Arduino sketches, as in TinyCamera
+#endif

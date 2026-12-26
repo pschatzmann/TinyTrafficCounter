@@ -19,9 +19,6 @@ memory, but it counts everything that is large enough and crosses the picture.
 #include <TinyCameraPins.h>
 #include <TinyTrafficCounter.h>
 
-using namespace tiny_camera;
-using namespace tiny_traffic;
-
 TinyCamera camera;
 TinyTrafficCounter counter;
 

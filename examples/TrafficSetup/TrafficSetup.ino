@@ -8,9 +8,6 @@
 #include <TinyCameraPins.h>
 #include <TinyTrafficCounter.h>
 
-using namespace tiny_camera;
-using namespace tiny_traffic;
-
 TinyCamera camera;
 TinyTrafficCounter counter;
 uint32_t frames = 0;

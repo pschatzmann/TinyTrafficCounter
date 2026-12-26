@@ -5,8 +5,6 @@
 #include <Arduino.h>
 #include <TinyTrafficCounter.h>
 
-using namespace tiny_traffic;
-
 const int kWidth = 160;
 const int kHeight = 120;
 

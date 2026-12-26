@@ -3,6 +3,9 @@
 The library analyses pictures from any source: a camera library, a video file or a network stream. It
 depends neither on a camera library nor on Arduino, only on C++11.
 
+All classes are in the namespace `tiny_traffic`. Arduino sketches can use them directly; other programs
+need `using namespace tiny_traffic;`.
+
 ## TinyCamera
 
 [TinyCamera](https://github.com/pschatzmann/TinyCamera) supports ESP32, RP2040, STM32 and the desktop.
