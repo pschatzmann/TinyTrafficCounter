@@ -590,6 +590,29 @@ static void testCallback() {
   road.expect(__LINE__, 0, 0);
 }
 
+static void testEventPosition() {
+  // The position must also be right if the vehicles meet at the line, where
+  // they are a single moving area.
+  for (int delay = -40; delay <= 40; delay += 8) {
+    Road road;
+    road.vehicles = {{-40, 66, 40, 24, 4, 30},
+                     {160.0f + delay, 54, 36, 22, -4, 220}};
+    road.counter.setCallback(
+        [](const TrafficEvent &event, void *context) {
+          const std::vector<Vehicle> &vehicles =
+              static_cast<Road *>(context)->vehicles;
+          const bool toRight = event.direction == TrafficDirection::LeftToRight;
+          const Vehicle &v = vehicles[toRight ? 0 : 1];
+          // In pixels; a cell has 2x2 pixels.
+          CHECK(fabsf(event.box.centerX() * 2 + 1 - (v.x + v.width / 2)) <= 8);
+          CHECK(fabsf(event.box.centerY() * 2 + 1 - (v.y + v.height / 2)) <= 8);
+        },
+        &road);
+    road.run(120);
+    road.expect(__LINE__, 1, 1);
+  }
+}
+
 static int allocated = 0;
 static int allocations = 0;
 static int allocationLimit = 0;
@@ -742,6 +765,7 @@ static const Test tests[] = {
     {"Dusk", testDusk},
     {"StreetLampsSwitchedOn", testStreetLampsSwitchedOn},
     {"Callback", testCallback},
+    {"EventPosition", testEventPosition},
     {"Allocator", testAllocator},
     {"PixelFormats", testPixelFormats},
     {"ByteOrderDetection", testByteOrderDetection},

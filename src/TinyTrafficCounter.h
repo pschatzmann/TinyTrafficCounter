@@ -132,6 +132,60 @@ class TinyTrafficCounter {
     context_ = context;
   }
 
+  /**
+   * The part of the picture that shows a counted vehicle. Call this in the
+   * callback, with the picture that is being processed, or with another one of
+   * the same view and moment, e.g. in a higher resolution.
+   *
+   * The result points into `image`: nothing is copied, so copy the rows if you
+   * need them later, and use bytesPerRow() to get from one row to the next.
+   * `margin` is the number of grid cells to add on each side. If `image` is not
+   * valid, the result is not valid either, see TrafficImage::isValid().
+   */
+  TrafficImage vehicleImage(const TrafficEvent &event, const TrafficImage &image,
+                            int margin = 1) const {
+    if (!motion_ || !image.isValid()) return TrafficImage();
+    const Region region = regionOf(image.width, image.height);
+    const TrafficBox &box = event.box;
+    size_t left = toPixel(box.left - margin, region.left, region.width,
+                          motion_.width(), image.width, false);
+    size_t right = toPixel(box.right + 1 + margin, region.left, region.width,
+                           motion_.width(), image.width, true);
+    const size_t top = toPixel(box.top - margin, region.top, region.height,
+                               motion_.height(), image.height, false);
+    const size_t bottom = toPixel(box.bottom + 1 + margin, region.top,
+                                  region.height, motion_.height(), image.height,
+                                  true);
+    if (image.format == TrafficPixelFormat::Yuyv ||
+        image.format == TrafficPixelFormat::Uyvy) {
+      // Two pixels share their color.
+      left &= ~(size_t)1;
+      if (right % 2 != 0 && right < image.width) right++;
+    }
+    if (left >= right || top >= bottom) return TrafficImage();
+    return TrafficImage(image.pixel(left, top), right - left, bottom - top,
+                        image.format, image.bytesPerRow());
+  }
+
+  /**
+   * The shape of a counted vehicle, with one byte per grid cell: 0 where the
+   * road is visible, any other value where the vehicle is. Call this in the
+   * callback. The result points to the data of the last picture, which changes
+   * with the next process().
+   */
+  TrafficImage vehicleMask(const TrafficEvent &event) const {
+    const TrafficBox &box = event.box;
+    if (!motion_ || box.left < 0 || box.top < 0 || box.left > box.right ||
+        box.top > box.bottom || box.right >= motion_.width() ||
+        box.bottom >= motion_.height()) {
+      return TrafficImage();
+    }
+    const size_t stride = (size_t)motion_.width();
+    return TrafficImage(motion_.mask() + box.top * stride + box.left,
+                        (size_t)box.width(), (size_t)box.height(),
+                        TrafficPixelFormat::Grayscale, stride);
+  }
+
   /// The detected movements of the last frame, for diagnostics.
   const MotionDetector &motion() const { return motion_; }
   /// The vehicles that are currently followed, for diagnostics.
@@ -190,10 +244,27 @@ class TinyTrafficCounter {
     event.direction = direction;
     event.trackId = track.id;
     event.frame = frames_;
-    event.box = track.box;
+    event.box = currentBox(track);
     event.speed = fabsf(track.vx) * 100 / config_.gridWidth;
     event.night = motion_.isNight();
     callback_(event, context_);
+  }
+
+  /// The extent of a vehicle at its current position. This differs from
+  /// track.box while vehicles hide each other.
+  TrafficBox currentBox(const TrafficTrack &track) const {
+    TrafficBox box = track.box;
+    const int dx = (int)lroundf(track.x - box.centerX());
+    const int dy = (int)lroundf(track.y - box.centerY());
+    box.left = limit(box.left + dx, motion_.width());
+    box.right = limit(box.right + dx, motion_.width());
+    box.top = limit(box.top + dy, motion_.height());
+    box.bottom = limit(box.bottom + dy, motion_.height());
+    return box;
+  }
+
+  static int16_t limit(int cell, int cells) {
+    return (int16_t)(cell < 0 ? 0 : (cell < cells ? cell : cells - 1));
   }
 
   /**
@@ -240,28 +311,51 @@ class TinyTrafficCounter {
     return (red + 2 * green + blue) >> 2;
   }
 
+  /// The region of interest in pixels.
+  struct Region {
+    size_t left, top, width, height;
+  };
+
+  Region regionOf(size_t width, size_t height) const {
+    Region result;
+    result.left = width * config_.roiLeft / 100;
+    result.top = height * config_.roiTop / 100;
+    result.width = atLeastOne(width * config_.roiRight / 100 - result.left);
+    result.height = atLeastOne(height * config_.roiBottom / 100 - result.top);
+    return result;
+  }
+
+  /// Pixel at the edge of a grid cell, limited to the picture. The cell may be
+  /// outside of the grid.
+  static size_t toPixel(int cell, size_t offset, size_t pixels, int cells,
+                        size_t limit, bool roundUp) {
+    int64_t value = (int64_t)offset * cells + (int64_t)cell * (int64_t)pixels;
+    if (value <= 0) return 0;
+    if (roundUp) value += cells - 1;
+    const size_t result = (size_t)(value / cells);
+    return result < limit ? result : limit;
+  }
+
   /// Reduces the region of interest to the analysis grid. Each cell is the
   /// average of up to 4x4 pixels spread over its area.
   template <typename Brightness>
   void fillGrid(size_t width, size_t height, Brightness &brightness) {
     const size_t columns = config_.gridWidth;
     const size_t rows = config_.gridHeight;
-    const size_t left = width * config_.roiLeft / 100;
-    const size_t top = height * config_.roiTop / 100;
-    const size_t roiWidth = atLeastOne(width * config_.roiRight / 100 - left);
-    const size_t roiHeight = atLeastOne(height * config_.roiBottom / 100 - top);
-    const size_t samplesX = samplesPerCell(roiWidth, columns);
-    const size_t samplesY = samplesPerCell(roiHeight, rows);
+    const Region roi = regionOf(width, height);
+    const size_t samplesX = samplesPerCell(roi.width, columns);
+    const size_t samplesY = samplesPerCell(roi.height, rows);
     const uint16_t samples = (uint16_t)(samplesX * samplesY);
     uint8_t *grid = motion_.input();
     for (size_t row = 0; row < rows; row++) {
       for (size_t column = 0; column < columns; column++) {
         int sum = 0;
         for (size_t sy = 0; sy < samplesY; sy++) {
-          size_t y = top + (row * samplesY + sy) * roiHeight / (rows * samplesY);
+          size_t y =
+              roi.top + (row * samplesY + sy) * roi.height / (rows * samplesY);
           for (size_t sx = 0; sx < samplesX; sx++) {
-            size_t x = left + (column * samplesX + sx) * roiWidth /
-                                  (columns * samplesX);
+            size_t x = roi.left + (column * samplesX + sx) * roi.width /
+                                      (columns * samplesX);
             sum += brightness(x, y);
           }
         }

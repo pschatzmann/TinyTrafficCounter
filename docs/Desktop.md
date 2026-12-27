@@ -13,7 +13,7 @@ ctest --test-dir build -j 4 --output-on-failure
 | Program | Content |
 |---|---|
 | `test_traffic` | A simulated road by day, with street lamps and without light, including noise, overlapping vehicles and changes of the exposure |
-| `test_image` | Pixel formats, invalid pictures and errors |
+| `test_image` | Pixel formats, cutting out the vehicles, invalid pictures and errors |
 | `test_camera` | The test pattern of TinyCamera |
 
 A single test can be started with e.g. `build/test/desktop/test_traffic RandomTraffic`.

@@ -70,6 +70,9 @@ counter.process(width, height, [&](size_t x, size_t y) {
 The function is called for up to 16 pixels per grid cell, which is up to 76800 times per picture with
 the default grid, so it should be fast.
 
+[Cutting out the vehicles](Usage.md#picture-and-shape-of-a-vehicle) with `vehicleImage()` needs a
+`TrafficImage`; `vehicleMask()` works with any source.
+
 ## Requirements
 
 - The pictures must be passed in the right order and at a steady rate, because the background and the

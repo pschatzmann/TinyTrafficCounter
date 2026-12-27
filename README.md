@@ -44,7 +44,7 @@ void loop() {
 ## Documentation
 
 - [How it works](docs/HowItWorks.md): the algorithm and its memory needs
-- [Usage](docs/Usage.md): the API, events and the example sketches
+- [Usage](docs/Usage.md): the API, events, pictures of the vehicles and the example sketches
 - [Image sources](docs/ImageSources.md): pictures from TinyCamera or any other source
 - [Camera setup](docs/CameraSetup.md): placing the camera, multiple vehicles and limitations
 - [Configuration](docs/Configuration.md): all settings

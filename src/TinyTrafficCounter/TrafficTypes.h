@@ -222,7 +222,8 @@ struct TrafficEvent {
   uint32_t trackId = 0;
   /// Number of the analysed frame, counted since begin().
   uint32_t frame = 0;
-  /// Last known extent, in grid cells. At night, the extent of the light.
+  /// Extent in grid cells; estimated while vehicles hide each other. At night,
+  /// the extent of the light.
   TrafficBox box;
   /// Speed in percent of the picture width per frame, always positive.
   float speed = 0;

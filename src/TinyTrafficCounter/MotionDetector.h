@@ -107,6 +107,8 @@ class MotionDetector {
   }
   /// True if the cell differs from the background.
   bool isMoving(int x, int y) const { return mask_[y * width_ + x] != 0; }
+  /// All cells, row by row: 0 if the cell is not moving. nullptr before begin().
+  const uint8_t *mask() const { return mask_.get(); }
 
  private:
   // Values in mask_. Blob detection turns kMoving into kVisited.

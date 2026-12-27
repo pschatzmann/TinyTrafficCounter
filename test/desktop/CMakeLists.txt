@@ -21,6 +21,13 @@ endfunction()
 tinytraffic_test(test_image TinyTrafficCounter
         Formats
         BrightnessFunction
+        VehicleImage
+        VehicleImageMargin
+        VehicleImageRegion
+        VehicleImageOtherSize
+        VehicleImageYuv
+        VehicleMask
+        VehicleInvalid
         Errors
 )
 
@@ -58,6 +65,7 @@ tinytraffic_test(test_traffic TinyTrafficCounter
         Dusk
         StreetLampsSwitchedOn
         Callback
+        EventPosition
         Allocator
         PixelFormats
         ByteOrderDetection
