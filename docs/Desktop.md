@@ -28,6 +28,7 @@ TinyCamera is taken from the folder next to this one if it is there, otherwise i
 | `TINYTRAFFIC_BUILD_TESTS` | `ON` | Build the tests |
 | `TINYTRAFFIC_BUILD_EXAMPLES` | `OFF` | Build the sketches with the [Arduino Emulator](https://github.com/pschatzmann/Arduino-Emulator); they use the webcam if there is one, otherwise a test pattern |
 | `TINYTRAFFIC_USE_TINYCAMERA` | `ON` | Build the test and the sketches that need TinyCamera |
+| `TINYTRAFFIC_USE_TINYREDIS` | `ON` | Build the TrafficRedis sketch, if the sketches are built. It needs TinyREDIS and TinyNTP, and uses a Redis server on this computer |
 | `TINYTRAFFIC_SANITIZE` | `OFF` | Use AddressSanitizer and UBSan in the tests |
 
 ## Using the library in a CMake project

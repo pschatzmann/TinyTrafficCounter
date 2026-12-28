@@ -13,4 +13,13 @@ if(TINYTRAFFIC_USE_TINYCAMERA)
     traffic_sketch(TrafficCounter TinyCamera)
     traffic_sketch(TrafficSetup TinyCamera)
     traffic_sketch(VehicleImage TinyCamera)
+    if(TINYTRAFFIC_USE_TINYREDIS)
+        # Uses a Redis server on this machine.
+        traffic_sketch(TrafficRedis TinyCamera tinyredis TinyNTP)
+        # -Werror also applies to the headers of the emulator
+        if(NOT MSVC)
+            target_compile_options(TrafficRedis PRIVATE -Wno-error)
+        endif()
+        target_compile_definitions(TrafficRedis PRIVATE REDIS_HOST="127.0.0.1")
+    endif()
 endif()

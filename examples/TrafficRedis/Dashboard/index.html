@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10);
+  --ltr: #257de0; --rtl: #f47230;
+  --h1: #cce3fd; --h2: #9dc8f7; --h3: #6aabf1; --h4: #338ced;
+  --h5: #2370cd; --h6: #1757ac; --h7: #0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10);
+    --ltr: #338ced; --rtl: #e76624;
+    --h1: #0e3d7e; --h2: #1757ac; --h3: #2370cd; --h4: #338ced;
+    --h5: #6aabf1; --h6: #9dc8f7; --h7: #cce3fd;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { font-size: 22px; margin: 0 0 12px; }
+h2 { font-size: 15px; margin: 0; }
+.muted, .legend, td, th { color: var(--ink2); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.filters > * { font: inherit; height: 34px; }
+button, input { color: var(--ink); background: var(--surface);
+  border: 1px solid var(--axis); border-radius: 6px; padding: 0 12px; }
+button { cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+#status { line-height: 34px; margin-left: auto; }
+#status.error { color: var(--ink); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.tiles { display: grid; gap: 12px; margin-bottom: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tiles .card:first-child { grid-row: span 1; }
+.value { font-size: 28px; font-weight: 600; line-height: 1.25; }
+.hero .value { font-size: 48px; line-height: 1.05; }
+.charts { display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin: 4px 0 6px; min-height: 17px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+.key.line { height: 2px; width: 14px; vertical-align: middle; border-radius: 0; }
+.head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.switch { display: flex; }
+.switch button { font: inherit; font-size: 12px; height: 26px; border-radius: 0; margin-left: -1px; color: var(--ink2); }
+.switch button:first-child { border-radius: 6px 0 0 6px; }
+.switch button:last-child { border-radius: 0 6px 6px 0; }
+.switch button[aria-pressed=true] { background: var(--grid); color: var(--ink); font-weight: 600; }
+.wide { grid-column: 1 / -1; }
+.plot { position: relative; }
+.wide .plot { overflow-x: auto; }
+.wide svg { min-width: 800px; }
+svg { display: block; width: 100%; outline-offset: 2px; }
+svg:focus:not(:focus-visible) { outline: none; }
+svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.empty { position: absolute; inset: 0 0 24px 0; display: grid; place-items: center;
+  color: var(--ink2); pointer-events: none; }
+details { margin-top: 8px; font-size: 12px; }
+summary { cursor: pointer; color: var(--ink2); }
+.scroll { overflow: auto; max-height: 260px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 2px 8px; border-bottom: 1px solid var(--grid); font-weight: 400; }
+td { color: var(--ink); }
+th:first-child { text-align: left; }
+#tip { position: fixed; z-index: 2; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18); white-space: nowrap; }
+#tip b { font-size: 14px; margin-right: 6px; }
+.loading .tiles, .loading .charts { opacity: .55; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Traffic</h1>
+  <div class="filters">
+    <input type="date" id="date" aria-label="Day">
+    <button id="previous" aria-label="Previous day">‹</button>
+    <button id="next" aria-label="Next day">›</button>
+    <button id="today">Today</button>
+    <span id="status" class="muted" role="status">Loading…</span>
+  </div>
+  <section class="tiles" id="tiles"></section>
+  <section class="charts" id="charts"></section>
+</main>
+<div id="tip" hidden></div>
+<script>
+"use strict";
+// The names of the directions: change them to those of your road.
+const kDirections = { ltr: "Left to right", rtl: "Right to left" };
+const kRefresh = 30000;  // ms
+const kWeekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const kMonths = ["January", "February", "March", "April", "May", "June", "July",
+  "August", "September", "October", "November", "December"];
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const format = n => n.toLocaleString("en", { maximumFractionDigits: n < 10 ? 1 : 0 });
+const range = n => [...Array(n).keys()];
+
+// ---------------------------------------------------------------- dates
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const weekday = d => (d.getDay() + 6) % 7;  // 0: Monday
+/// ISO week as in the keys, e.g. 2026-W53: the year is that of the Thursday.
+function isoWeek(d) {
+  const thursday = addDays(d, 3 - weekday(d));
+  const year = thursday.getFullYear();
+  const day = Math.round((Date.UTC(year, thursday.getMonth(), thursday.getDate()) - Date.UTC(year, 0, 1)) / 86400000);
+  return `${year}-W${pad(Math.floor(day / 7) + 1)}`;
+}
+
+// ---------------------------------------------------------------- state
+let selected = null;  // null: today, also after midnight
+let hour = null;      // null: the current hour, or the busiest one of another day
+let view = null;      // the data that is displayed
+let request = 0;
+let yearLevel = localStorage.getItem("yearLevel") === "weeks" ? "weeks" : "days";  // of the last chart
+
+const today = () => addDays(new Date(), 0);
+const day = () => selected || today();
+
+async function load(keys) {
+  const response = await fetch("/data?keys=" + keys.join(","));
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+/// Counts of a period of a level, e.g. counts(data[key], "17").
+function counts(hash, field) {
+  const ltr = hash[field + ":ltr"] || 0, rtl = hash[field + ":rtl"] || 0;
+  return { ltr, rtl, total: ltr + rtl };
+}
+function sum(list) {
+  const result = { ltr: 0, rtl: 0, total: 0 };
+  for (const c of list) for (const k in result) result[k] += c[k];
+  return result;
+}
+
+async function update() {
+  const id = ++request;
+  const d = day(), date = isoDate(d), isToday = date === isoDate(today());
+  const keys = {
+    hours: "hours:" + date,
+    weekdays: "weekdays:" + isoWeek(d),
+    before: "weekdays:" + isoWeek(addDays(d, -7)),
+    days: "days:" + date.slice(0, 7),
+    months: "months:" + d.getFullYear(),
+    week: "week", total: "total",
+  };
+  try {
+    // The weeks at the start and at the end of a year contain days of the next one.
+    const isoYear = Number(isoWeek(d).slice(0, 4));
+    const monthKey = x => "days:" + isoDate(x).slice(0, 7);
+    const yearKeys = [...range(12).map(m => monthKey(new Date(d.getFullYear(), m, 1))),
+      ...range(14).map(m => monthKey(new Date(isoYear, m - 1, 1)))];
+    const data = await load([...new Set([...Object.values(keys), ...yearKeys]), ...kWeekdays.map(w => "dates:" + w)]);
+    const read = (name, fields) => fields.map(f => counts(data[keys[name]], f));
+    const v = {
+      d, isToday,
+      hours: read("hours", range(24).map(pad)),
+      weekdays: read("weekdays", kWeekdays),
+      before: read("before", kWeekdays),
+      days: read("days", range(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).map(i => pad(i + 1))),
+      months: read("months", range(12).map(i => pad(i + 1))),
+      year: [], weeks: [],
+      total: read("total", ["all"])[0],
+      dates: kWeekdays.map(w => data["dates:" + w]),
+      week: kWeekdays.map(w => read("week", range(24).map(h => `${w}-${pad(h)}`))),
+    };
+    const dayCounts = x => ({ date: x, ...counts(data[monthKey(x)], pad(x.getDate())) });
+    for (let x = new Date(d.getFullYear(), 0, 1); x.getFullYear() === d.getFullYear(); x = addDays(x, 1)) {
+      v.year.push(dayCounts(x));
+    }
+    const first = new Date(isoYear, 0, 4);  // is always in week 1
+    for (let x = addDays(first, -weekday(first)); Number(isoWeek(x).slice(0, 4)) === isoYear; x = addDays(x, 7)) {
+      v.weeks.push({ date: x, ...sum(range(7).map(i => dayCounts(addDays(x, i)))) });
+    }
+    v.hour = hour !== null ? hour : isToday ? new Date().getHours()
+      : v.hours.reduce((best, c, i) => c.total > v.hours[best].total ? i : best, 0);
+    const minutes = `minutes:${date}:${pad(v.hour)}`;
+    const hash = (await load([minutes]))[minutes];
+    v.minutes = range(60).map(i => counts(hash, pad(i)));
+    if (id !== request) return;  // there is a newer request
+    view = v;
+    render();
+    $("status").className = "muted";
+    $("status").textContent = "Updated " + new Date().toLocaleTimeString("en-GB");
+  } catch (error) {
+    if (id !== request) return;
+    $("status").className = "error";
+    $("status").textContent = view ? "⚠ No new data: " + error.message : "";
+    if (!view) {
+      $("tiles").replaceChildren(html("div", { className: "card" }, html("h2", {}, "⚠ No data"), error.message,
+        html("div", { className: "muted" }, "Check the option --redis of dashboard.py. The page tries again every 30 seconds.")));
+    }
+  }
+  document.body.classList.remove("loading");
+}
+
+function select(date) {
+  selected = date && isoDate(date) !== isoDate(today()) ? date : null;
+  hour = null;
+  changed();
+}
+function changed() {
+  document.body.classList.add("loading");
+  showDate();
+  update();
+}
+function showDate() {
+  $("date").value = isoDate(day());
+  $("date").max = isoDate(today());
+  $("next").disabled = $("today").disabled = selected === null;
+}
+
+// ---------------------------------------------------------------- elements
+function html(tag, properties, ...children) {
+  const e = Object.assign(document.createElement(tag), properties);
+  e.append(...children);
+  return e;
+}
+function svg(parent, tag, attributes, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attributes) e.setAttribute(k, attributes[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.append(e);
+  return e;
+}
+function key(color, line) {
+  const e = html("span", { className: line ? "key line" : "key" });
+  e.style.background = color;
+  return e;
+}
+const kSeries = Object.keys(kDirections).map(k => ({ id: k, name: kDirections[k], color: `var(--${k})` }));
+
+function tile(label, c, note) {
+  return html("div", { className: "card" },
+    html("div", { className: "muted" }, label),
+    html("div", { className: "value" }, format(c.total)),
+    ...kSeries.map(s => html("div", { className: "muted" }, key(s.color), `${s.name}: ${format(c[s.id])}`)),
+    ...(note ? [html("div", { className: "muted" }, note)] : []));
+}
+
+function showTip(box, title, rows) {
+  const tip = $("tip");
+  tip.replaceChildren(html("div", { className: "muted" }, title),
+    ...rows.map(r => html("div", {}, ...(r.color ? [key(r.color, true)] : []), html("b", {}, r.value), r.name)));
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = box.left + box.width / 2 - w / 2;
+  tip.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + "px";
+  tip.style.top = (box.top - h - 8 > 4 ? box.top - h - 8 : box.bottom + 8) + "px";
+}
+const hideTip = () => { $("tip").hidden = true; };
+
+function table(head, rows) {
+  return html("table", {}, html("thead", {}, html("tr", {}, ...head.map(t => html("th", { scope: "col" }, t)))),
+    html("tbody", {}, ...rows.map(r => html("tr", {}, html("th", { scope: "row" }, r[0]), ...r.slice(1).map(v => html("td", {}, v))))));
+}
+
+/// The frame of a chart. It is created once, so that the focus and an open table
+/// survive the updates.
+const cards = {};
+function card(id) {
+  if (!cards[id]) {
+    const c = cards[id] = { title: html("h2"), tools: html("div", { className: "switch" }), legend: html("div", { className: "legend" }),
+      plot: html("div", { className: "plot" }), table: html("div", { className: "scroll" }) };
+    c.svg = svg(c.plot, "svg", { tabindex: 0, role: "img" });
+    c.empty = html("div", { className: "empty" });
+    c.plot.append(c.empty);
+    $("charts").append(html("div", { className: id === "year" ? "card wide" : "card" }, html("div", { className: "head" }, c.title, c.tools), c.legend, c.plot,
+      html("details", {}, html("summary", {}, "Table"), c.table)));
+    // The parts of a chart are selected with the mouse or the arrow keys.
+    c.active = -1;
+    const activate = i => {
+      if (c.active >= 0 && c.parts[c.active]) c.parts[c.active].highlight(false);
+      c.active = i;
+      if (i < 0) return hideTip();
+      c.parts[i].highlight(true);
+      showTip(c.parts[i].hit.getBoundingClientRect(), c.parts[i].title, c.parts[i].rows);
+    };
+    c.activate = activate;
+    const find = e => c.parts.findIndex(p => p.hit === e.target);
+    c.svg.addEventListener("pointermove", e => { const i = find(e); if (i !== c.active) activate(i); });
+    c.svg.addEventListener("pointerleave", () => activate(-1));
+    c.svg.addEventListener("blur", () => activate(-1));
+    c.svg.addEventListener("click", e => { const i = find(e); if (i >= 0 && c.onclick) c.onclick(i); });
+    c.svg.addEventListener("keydown", e => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c.columns, ArrowDown: c.columns }[e.key];
+      if (step) {
+        const i = c.active < 0 ? 0 : c.active + step;
+        if (i >= 0 && i < c.parts.length) activate(i);
+        e.preventDefault();
+      } else if (e.key === "Enter" && c.active >= 0 && c.onclick) c.onclick(c.active);
+      else if (e.key === "Escape") activate(-1);
+    });
+  }
+  const c = cards[id];
+  c.svg.replaceChildren();
+  c.parts = [];
+  c.active = -1;
+  return c;
+}
+
+/// A round step so that there are at most 4 grid lines. Counts are integers.
+function gridStep(max) {
+  const power = 10 ** Math.floor(Math.log10(Math.max(max, 1) / 4));
+  return Math.max(1, [1, 2, 5, 10].map(f => f * power).find(s => s * 4 >= max));
+}
+const axisFormat = (v, max) => max >= 10000 && v ? v / 1000 + "K" : format(v);
+
+/// Stacked columns, one for each period.
+function columns(id, o) {
+  const c = card(id), height = 200, bottom = 22, top = 8;
+  c.title.textContent = o.title;
+  c.legend.replaceChildren(...kSeries.map(s => html("span", {}, key(s.color), s.name)),
+    ...(o.before ? [html("span", {}, key("var(--ink)", true), o.beforeName)] : []),
+    ...(o.hint ? [html("span", {}, o.hint)] : []));
+  c.columns = 0;
+  c.onclick = o.onclick;
+  c.svg.style.cursor = o.onclick ? "pointer" : "";
+  const width = c.svg.clientWidth || 480;
+  c.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  c.svg.setAttribute("aria-label", `${o.title}, ${format(sum(o.data).total)} vehicles. Use the arrow keys to read the values.`);
+  const max = Math.max(...o.data.map(d => d.total), ...(o.before || []).map(d => d.total));
+  c.empty.textContent = max > 0 ? "" : o.empty || "No vehicles";
+  const step = gridStep(max), end = Math.max(step, Math.ceil(max / step) * step);
+  const left = 10 + 7 * axisFormat(end, end).length;
+  const plot = height - bottom - top, base = height - bottom;
+  const y = v => base - v / end * plot;
+  for (let v = 0; v <= end; v += step) {
+    svg(c.svg, "line", { x1: left, x2: width, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)" });
+    if (max > 0) svg(c.svg, "text", { x: left - 6, y: y(v) + 4, "text-anchor": "end" }, axisFormat(v, end));
+  }
+  const band = (width - left) / o.data.length;
+  const bar = Math.min(24, band - Math.min(2, band / 4));
+  // o.ticks: the columns with a label. By default as many as there is space for.
+  const every = [1, 2, 3, 5, 6, 10, 15, 20, 30].find(n => n * band >= Math.max(...o.labels.map(l => l.length)) * 7 + 6) || 60;
+  const isTick = o.ticks || (i => i % every === 0);
+  o.data.forEach((d, i) => {
+    const x = left + i * band + (band - bar) / 2;
+    const g = svg(c.svg, "g", {});
+    if (o.active === i) svg(g, "rect", { x: left + i * band, y: top, width: band, height: plot, fill: "var(--grid)", opacity: .6 });
+    const used = kSeries.filter(s => d[s.id] > 0);
+    let from = 0;
+    used.forEach((s, n) => {
+      const isTop = n === used.length - 1;
+      const y1 = y(from) - (n ? 2 : 0);              // the gap between the parts
+      const y2 = Math.min(y(from += d[s.id]), y1 - 1);
+      const r = isTop ? Math.min(4, bar / 2, y1 - y2) : 0;
+      svg(g, "path", { fill: s.color, d: `M${x} ${y1}V${y2 + r}Q${x} ${y2} ${x + r} ${y2}H${x + bar - r}Q${x + bar} ${y2} ${x + bar} ${y2 + r}V${y1}Z` });
+    });
+    if (o.before && o.before[i].total > 0) {
+      const v = y(o.before[i].total), w = Math.min(band, bar + 12), m = left + (i + .5) * band;
+      svg(g, "line", { x1: m - w / 2, x2: m + w / 2, y1: v, y2: v, stroke: "var(--ink)", "stroke-width": 2 });
+    }
+    if (isTick(i)) {
+      svg(c.svg, "text", { x: left + (i + (o.ticks ? 0 : .5)) * band, y: height - 6, "text-anchor": o.ticks ? "start" : "middle" }, o.labels[i]);
+    }
+    const rows = kSeries.map(s => ({ color: s.color, name: s.name, value: format(d[s.id]) }));
+    rows.push({ name: "Total", value: format(d.total) });
+    if (o.before) rows.push({ name: o.beforeName, value: format(o.before[i].total) });
+    c.parts.push({ title: o.names[i], rows, highlight: on => g.setAttribute("opacity", on ? .75 : 1) });
+  });
+  // On top of everything, and larger than the columns.
+  c.parts.forEach((p, i) => {
+    p.hit = svg(c.svg, "rect", { x: left + i * band, y: 0, width: band, height, fill: "transparent" });
+  });
+  c.table.replaceChildren(table(["", ...kSeries.map(s => s.name), "Total", ...(o.before ? [o.beforeName] : [])],
+    o.data.map((d, i) => [o.names[i], ...kSeries.map(s => format(d[s.id])), format(d.total), ...(o.before ? [format(o.before[i].total)] : [])])));
+}
+
+/// Average number of vehicles for each hour of the week.
+function heatmap(id, v) {
+  const c = card(id), left = 34, top = 4, row = 24, bottom = 22;
+  c.title.textContent = "Typical week: average per hour";
+  const width = c.plot.clientWidth || 480, height = top + 7 * row + bottom;
+  c.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  c.columns = 24;
+  const average = v.week.map((hours, w) => hours.map(h => {
+    const n = Math.max(1, v.dates[w]);
+    return { ltr: h.ltr / n, rtl: h.rtl / n, total: h.total / n };
+  }));
+  const max = Math.max(...average.flat().map(a => a.total));
+  c.empty.textContent = max > 0 ? "" : "No vehicles";
+  c.svg.setAttribute("aria-label", c.title.textContent + ". Use the arrow keys to read the values.");
+  c.legend.replaceChildren(html("span", {}, "0 ", ...range(7).map(i => {
+    const e = key(`var(--h${i + 1})`);
+    e.style.cssText += "margin:0 0 0 2px;vertical-align:-1px";
+    return e;
+  }), " " + format(max) + " vehicles"));
+  const band = (width - left) / 24;
+  average.forEach((hours, w) => {
+    svg(c.svg, "text", { x: 0, y: top + w * row + 16 }, kWeekdays[w].slice(0, 3));
+    hours.forEach((a, h) => {
+      const level = Math.min(7, Math.floor(a.total / max * 7) + 1);
+      const hit = svg(c.svg, "rect", { x: left + h * band + 1, y: top + w * row + 1, width: band - 2, height: row - 2, rx: 2,
+        fill: a.total > 0 ? `var(--h${level})` : "var(--page)" });
+      c.parts.push({ hit, title: `${kWeekdays[w]}, ${pad(h)}:00–${pad(h + 1)}:00`,
+        rows: [{ name: "vehicles on average", value: format(a.total) },
+          ...kSeries.map(s => ({ name: s.name, value: format(a[s.id]) }))],
+        highlight: on => { hit.setAttribute("stroke", on ? "var(--ink)" : "none"); hit.setAttribute("stroke-width", 2); } });
+    });
+  });
+  const every = [1, 2, 3, 6].find(n => n * band >= 22) || 6;
+  for (let h = 0; h < 24; h += every) {
+    svg(c.svg, "text", { x: left + (h + .5) * band, y: height - 6, "text-anchor": "middle" }, pad(h));
+  }
+  c.table.replaceChildren(table(["", ...kWeekdays.map(w => w.slice(0, 3))],
+    range(24).map(h => [pad(h) + ":00", ...average.map(a => format(a[h].total))])));
+}
+
+function render() {
+  const v = view, d = v.d;
+  // All frames must exist before the width of a chart is measured.
+  ["hours", "minutes", "weekdays", "days", "months", "week", "year"].forEach(card);
+  if (!card("year").tools.hasChildNodes()) createYearSwitch();
+  hideTip();
+  const dayName = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const month = `${kMonths[d.getMonth()]} ${d.getFullYear()}`, week = "Week " + isoWeek(d).slice(6);
+  const n = v.dates[weekday(d)], w = kWeekdays[weekday(d)];
+  const hero = tile(v.isToday ? "Today" : dayName, sum(v.hours),
+    n > 1 ? `Average ${w}: ${format(sum(v.week[weekday(d)]).total / n)}` : "");
+  hero.classList.add("hero");
+  $("tiles").replaceChildren(hero, tile(week, sum(v.weekdays)), tile(month, sum(v.days)),
+    tile(String(d.getFullYear()), sum(v.months)), tile("Since the start", v.total));
+
+  const span = h => `${pad(h)}:00–${pad(h + 1)}:00`;
+  columns("hours", { title: "Hours: " + dayName, data: v.hours, active: v.hour,
+    labels: range(24).map(pad), names: range(24).map(span), hint: "Click an hour to see its minutes",
+    onclick: i => { hour = i; changed(); } });
+  const old = (today() - d) / 86400000 > 2;
+  columns("minutes", { title: "Minutes: " + span(v.hour), data: v.minutes, labels: range(60).map(pad),
+    names: range(60).map(m => `${pad(v.hour)}:${pad(m)}`), empty: old ? "Minutes are only kept for 2 days" : "" });
+  columns("weekdays", { title: `Weekdays: ${week}, ${isoWeek(d).slice(0, 4)}`, data: v.weekdays, before: v.before,
+    beforeName: "Week before", labels: kWeekdays.map(x => x.slice(0, 3)), names: kWeekdays });
+  columns("days", { title: "Days: " + month, data: v.days, labels: v.days.map((_, i) => String(i + 1)),
+    names: v.days.map((_, i) => `${i + 1} ${kMonths[d.getMonth()]}`) });
+  columns("months", { title: "Months: " + d.getFullYear(), data: v.months, labels: kMonths.map(m => m.slice(0, 3)), names: kMonths });
+  heatmap("week", v);
+  renderYear();
+}
+
+/// The whole year, by day or by week.
+function renderYear() {
+  const v = view, weeks = yearLevel === "weeks", list = weeks ? v.weeks : v.year;
+  const dayMonth = x => x.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  columns("year", {
+    title: weeks ? "All weeks: " + isoWeek(v.d).slice(0, 4) : "All days: " + v.d.getFullYear(), data: list,
+    hint: `Click a ${weeks ? "week" : "day"} to select it`,
+    labels: weeks ? list.map((_, i) => String(i + 1)) : list.map(x => kMonths[x.date.getMonth()].slice(0, 3)),
+    ticks: weeks ? null : i => list[i].date.getDate() === 1,
+    names: weeks ? list.map((x, i) => `Week ${i + 1}: ${dayMonth(x.date)} – ${dayMonth(addDays(x.date, 6))}`)
+      : list.map(x => kWeekdays[weekday(x.date)] + ", " + dayMonth(x.date)),
+    active: list.findIndex(x => weeks ? isoWeek(x.date) === isoWeek(v.d) : isoDate(x.date) === isoDate(v.d)),
+    // A week: the same weekday as now, but not in the future.
+    onclick: i => {
+      const date = list[i].date, now = today();
+      if (date > now) return;
+      const target = weeks ? addDays(date, weekday(v.d)) : date;
+      select(target > now ? now : target);
+    } });
+}
+/// The switch between days and weeks. It is created once, so it keeps the focus.
+function createYearSwitch() {
+  const tools = card("year").tools;
+  tools.setAttribute("role", "group");
+  tools.setAttribute("aria-label", "Aggregation");
+  const buttons = ["days", "weeks"].map(level => html("button", { textContent: level === "days" ? "Days" : "Weeks", onclick: () => {
+    yearLevel = level;
+    localStorage.setItem("yearLevel", level);
+    show();
+    if (view) renderYear();
+  } }));
+  const show = () => buttons.forEach((b, i) => b.setAttribute("aria-pressed", (i === 1) === (yearLevel === "weeks")));
+  tools.replaceChildren(...buttons);
+  show();
+}
+
+$("date").addEventListener("change", e => {
+  const [y, m, d] = e.target.value.split("-").map(Number);
+  if (d) select(new Date(y, m - 1, d));
+});
+$("previous").addEventListener("click", () => select(addDays(day(), -1)));
+$("next").addEventListener("click", () => select(addDays(day(), 1)));
+$("today").addEventListener("click", () => select(null));
+let resizing;
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(() => view && render(), 150); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
+setInterval(() => { if (!document.hidden && $("tip").hidden) { showDate(); update(); } }, kRefresh);
+changed();
+</script>
+</body>
+</html>

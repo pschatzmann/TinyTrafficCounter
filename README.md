@@ -47,6 +47,7 @@ void loop() {
 - [Usage](docs/Usage.md): the API, events, pictures of the vehicles and the example sketches
 - [Image sources](docs/ImageSources.md): pictures from TinyCamera or any other source
 - [Camera setup](docs/CameraSetup.md): placing the camera, multiple vehicles and limitations
+- [Statistics](docs/Statistics.md): summaries per minute, hour, day, month and weekday in a Redis database, and a dashboard with charts
 - [Configuration](docs/Configuration.md): all settings
 - [Day and night](docs/DayAndNight.md): adapting to the light, and the night mode
 - [Desktop build and tests](docs/Desktop.md): CMake, tests and running the sketches on a PC
@@ -62,9 +63,9 @@ git clone https://github.com/pschatzmann/TinyTrafficCounter.git
 
 I recommend to use git because you can easily update to the latest version just by executing the ```git pull``` command in the project folder.
 
-### Optional dependency
+### Optional dependencies
 
-The library itself has no dependencies. The examples that use a camera need [TinyCamera](https://github.com/pschatzmann/TinyCamera): install it the same way.
+The library itself has no dependencies. The examples that use a camera need [TinyCamera](https://github.com/pschatzmann/TinyCamera): install it the same way. The TrafficRedis example also needs [TinyREDIS](https://github.com/pschatzmann/TinyREDIS) and [TinyNTP](https://github.com/pschatzmann/TinyNTP).
 
 ## Status
 

@@ -22,6 +22,7 @@ option(TINYTRAFFIC_BUILD_TESTS "Build the desktop tests" ${TINYTRAFFIC_IS_TOP_LE
 option(TINYTRAFFIC_BUILD_EXAMPLES "Build the example sketches (fetches the Arduino Emulator)" OFF)
 option(TINYTRAFFIC_SANITIZE "Build the tests with AddressSanitizer and UBSan" OFF)
 option(TINYTRAFFIC_USE_TINYCAMERA "Build the tests and examples that need TinyCamera" ${TINYTRAFFIC_IS_TOP_LEVEL})
+option(TINYTRAFFIC_USE_TINYREDIS "Build the example that needs TinyREDIS and TinyNTP" ON)
 
 include(FetchContent)
 
@@ -57,12 +58,33 @@ endif()
 
 if(TINYTRAFFIC_BUILD_EXAMPLES)
     if(NOT TARGET arduino_emulator)
+        # Not needed, and TinyTLS does not compile together with TinyREDIS.
+        set(USE_HTTPS OFF CACHE BOOL "Https support of the Arduino Emulator")
         FetchContent_Declare(
             arduino_emulator
             GIT_REPOSITORY https://github.com/pschatzmann/Arduino-Emulator.git
             GIT_TAG        main
         )
         FetchContent_MakeAvailable(arduino_emulator)
+    endif()
+    if(TINYTRAFFIC_USE_TINYREDIS AND TINYTRAFFIC_USE_TINYCAMERA)
+        set(TINYNTP_BUILD_EXAMPLES OFF CACHE BOOL "Build the examples of TinyNTP")
+        set(TINYNTP_BUILD_TOOLS OFF CACHE BOOL "Build the tool of TinyNTP")
+        # As for TinyCamera, a checkout next to this library is preferred.
+        foreach(library TinyREDIS TinyNTP)
+            string(TOUPPER FETCHCONTENT_SOURCE_DIR_${library} source_dir)
+            if(NOT ${source_dir} AND
+               EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../${library}/CMakeLists.txt)
+                get_filename_component(${source_dir}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/../${library} ABSOLUTE)
+            endif()
+            FetchContent_Declare(
+                ${library}
+                GIT_REPOSITORY https://github.com/pschatzmann/${library}.git
+                GIT_TAG        main
+            )
+            FetchContent_MakeAvailable(${library})
+        endforeach()
     endif()
     add_subdirectory(examples)
 endif()

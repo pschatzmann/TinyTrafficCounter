@@ -88,6 +88,9 @@ Limitations:
 - [TrafficSetup](../examples/TrafficSetup): shows the picture, the detected movements and the frame
   rate as text in the Serial Monitor. Use it to align the camera and to find the right settings.
 - [VehicleImage](../examples/VehicleImage): cuts out every counted vehicle and prints its shape.
+- [TrafficRedis](../examples/TrafficRedis): adds the vehicles to [statistics](Statistics.md) per minute,
+  hour, day, month and weekday in a Redis database. A
+  [dashboard](Statistics.md#dashboard) shows them as a web page. Also needs TinyREDIS and TinyNTP.
 - [CustomImage](../examples/CustomImage): counts in pictures that do not come from TinyCamera.
 
 All except CustomImage need TinyCamera.

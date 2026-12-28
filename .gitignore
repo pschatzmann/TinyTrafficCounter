@@ -1,3 +1,7 @@
 build*/
 .vscode/
 .claude/
+
+# Python
+venv/
+__pycache__/
